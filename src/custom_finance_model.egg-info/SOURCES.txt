@@ -1,0 +1,12 @@
+README.md
+pyproject.toml
+src/__init__.py
+src/data_loader.py
+src/inference.py
+src/train.py
+src/custom_finance_model.egg-info/PKG-INFO
+src/custom_finance_model.egg-info/SOURCES.txt
+src/custom_finance_model.egg-info/dependency_links.txt
+src/custom_finance_model.egg-info/requires.txt
+src/custom_finance_model.egg-info/top_level.txt
+tests/test_model.py
