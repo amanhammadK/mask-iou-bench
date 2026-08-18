@@ -1,27 +1,39 @@
-FROM python:3.12-slim
+FROM nvidia/cuda:12.1.0-runtime-ubuntu22.04 AS base
 
-WORKDIR /app
-
-# Install system dependencies if required by torch/transformers
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3.11 python3.11-dev python3-pip \
     build-essential \
     && rm -rf /var/lib/apt/lists/*
 
-# Install uv
-RUN pip install uv
+RUN python3.11 -m pip install --upgrade pip setuptools wheel
 
-# Install dependencies
-COPY pyproject.toml .
-RUN uv pip install --system -e .
+WORKDIR /app
 
-# Copy project files
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
 COPY . .
 
-# Environment setup
 ENV PYTHONPATH=/app
 ENV PORT=8080
 EXPOSE 8080
 
-# Default to running inference script as a demo. 
-# In reality, this might be wrapped in FastAPI or run as a batch job.
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+    CMD python -c "import requests; requests.get('http://localhost:8080/health')" || exit 1
+
+CMD ["python", "src/inference.py"]
+
+FROM python:3.11-slim AS dev
+
+WORKDIR /app
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY . .
+
+ENV PYTHONPATH=/app
+ENV PORT=8080
+EXPOSE 8080
+
 CMD ["python", "src/inference.py"]
