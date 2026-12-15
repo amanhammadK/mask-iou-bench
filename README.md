@@ -1,289 +1,178 @@
-# MedImage Seg
+# mask-iou-bench
 
-[![Python 3.11+](https://img.shields.io/badge/python-3.11+-3776AB.svg?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/downloads/)
-[![NumPy](https://img.shields.io/badge/numpy-1.24+-010101.svg?style=for-the-badge&logo=numpy&logoColor=white)](https://numpy.org/)
-[![MLflow](https://img.shields.io/badge/mlflow-tracking-0194E2.svg?style=for-the-badge&logo=mlflow&logoColor=white)](https://mlflow.org/)
-[![License](https://img.shields.io/badge/license-commercial-FF6B6B.svg?style=for-the-badge)](LICENSE)
+Zero-dependency pure-Python CLI and library for evaluating 2D image segmentation masks across COCO-style RLE, 2D JSON label grids, polygon annotations, and Netpbm PGM/PBM files.
 
-> Production-grade medical image segmentation pipeline with edge detection, morphological operations, and Otsu thresholding for clinical imaging workflows.
-
----
-
-## Overview
-
-MedImage Seg is a classical image segmentation system optimized for medical imaging. It provides a complete preprocessing and segmentation pipeline using Sobel/Prewitt edge detection, Otsu and adaptive thresholding, and morphological operations -- all implemented in pure NumPy without external image processing dependencies.
-
-### Key Features
-
-- **Pure NumPy Pipeline** -- No OpenCV or SciPy dependency; fully portable
-- **Edge Detection** -- Sobel and Prewitt gradient operators
-- **Otsu Thresholding** -- Automatic optimal threshold selection
-- **Adaptive Thresholding** -- Local mean-based binarization
-- **Morphological Operations** -- Erosion and dilation for mask refinement
-- **Grayscale Normalization** -- Standardized preprocessing pipeline
-- **MLflow Integration** -- Experiment tracking and model versioning
-- **Docker Ready** -- Containerized deployment
-
----
+Computes exact per-class and macro IoU (Jaccard), Dice (F1), pixel accuracy, mean pixel accuracy, frequency-weighted IoU, precision/recall, morphological Boundary F1 (BF1), multi-class confusion matrices, and worst-case sample rankings for error analysis.
 
 ## Architecture
 
 ```
-┌──────────────────────────────────────────────────────────────────┐
-│                     Input Medical Image                           │
-│                  (DICOM / PNG / JPEG / NIfTI)                     │
-└───────────────────────────┬──────────────────────────────────────┘
-                            │
-┌───────────────────────────▼──────────────────────────────────────┐
-│                   Preprocessing Pipeline                          │
-│                                                                   │
-│  ┌────────────────────────────────────────────────────────────┐  │
-│  │  1. Grayscale Conversion                                   │  │
-│  │  2. Nearest-Neighbor Resize (256x256)                      │  │
-│  │  3. Normalization (0-1 range)                              │  │
-│  └────────────────────────────┬───────────────────────────────┘  │
-└───────────────────────────────┼──────────────────────────────────┘
-                                │
-┌───────────────────────────────▼──────────────────────────────────┐
-│                    Segmentation Engine                             │
-│                                                                   │
-│  ┌───────────────┐  ┌────────────────┐  ┌──────────────────┐   │
-│  │ Edge Detection │  │  Thresholding  │  │  Morphology      │   │
-│  │ ├── Sobel      │  │  ├── Otsu      │  │  ├── Erosion     │   │
-│  │ └── Prewitt    │  │  └── Adaptive  │  │  └── Dilation    │   │
-│  └───────┬───────┘  └───────┬────────┘  └────────┬─────────┘   │
-│          │                   │                     │              │
-│          └───────────────────┴─────────────────────┘              │
-│                              │                                    │
-│                    ┌─────────▼──────────┐                        │
-│                    │   Segmentation     │                        │
-│                    │      Mask          │                        │
-│                    └────────────────────┘                        │
-└──────────────────────────────────────────────────────────────────┘
+  Input Masks (any mix of formats)
+  +-------------------+  +-------------------+  +------------------+  +------------------+
+  | COCO RLE JSON     |  | 2D Label Grid JSON|  | Polygon JSON     |  | Netpbm PGM / PBM |
+  | (list or LEB128)  |  | [[0, 1, 2], ...]  |  | (scanline fill)  |  | (P1/P2/P4/P5)    |
+  +---------+---------+  +---------+---------+  +--------+---------+  +--------+---------+
+            |                      |                     |                     |
+            +----------------------+----------+----------+---------------------+
+                                              v
+                              +-------------------------------+
+                              |  codecs.py -> Mask (array I)  |
+                              +---------------+---------------+
+                                              v
+                              +-------------------------------+
+                              | metrics.py                    |
+                              |  - Sparse ConfusionMatrix     |
+                              |  - Per-class IoU / Dice / PR  |
+                              |  - Morphological Boundary F1  |
+                              |  - Dataset aggregation & rank |
+                              +---------------+---------------+
+                                              v
+                              +-------------------------------+
+                              | reporter.py -> text/JSON/CSV  |
+                              +-------------------------------+
 ```
-
----
-
-## Performance
-
-| Metric | Value |
-|---|---|
-| Preprocessing Speed | <50ms (256x256) |
-| Edge Detection | <100ms |
-| Otsu Thresholding | <20ms |
-| Morphological Ops | <30ms |
-| Memory Footprint | <50 MB |
-| Dependencies | NumPy only |
-
----
 
 ## Installation
 
-### From Source
+Requires Python 3.10+. No third-party runtime dependencies are needed.
 
 ```bash
-git clone https://github.com/amanhammadK/medimage-seg.git
-cd medimage-seg
-python -m venv venv
-source venv/bin/activate   # Windows: venv\Scripts\activate
-pip install -r requirements.txt
+pip install git+https://github.com/amanhammadK/mask-iou-bench.git
 ```
 
-### Docker
+For local development:
 
 ```bash
-docker build --target dev -t medimage-seg:dev .
-docker run -p 8080:8080 medimage-seg:latest
+git clone https://github.com/amanhammadK/mask-iou-bench.git
+cd mask-iou-bench
+pip install -e ".[dev]"
 ```
 
-### Requirements
+## Supported Mask Formats
 
-- Python 3.11+
-- NumPy
-- Pillow (for image I/O)
-- 4 GB RAM minimum
+- **COCO RLE (`.json`)**: Uncompressed integer `counts` or compact LEB128-encoded string `counts` (`{"size": [H, W], "counts": ...}`), using COCO column-major (`"F"`) order by default (or `"order": "C"`). Multi-class RLE (`{"size": [H, W], "classes": {"1": ..., "2": ...}}`) is also supported.
+- **2D Label Grid (`.json`)**: Raw 2D integer matrix (`[[0, 1], [1, 2]]`) or wrapped object (`{"grid": [...]}` / `{"mask": [...]}`).
+- **Polygon Annotations (`.json`)**: Rasterized with exact even-odd scanline fill sampled at pixel centers `(x + 0.5, y + 0.5)`. Accepts `[[x, y], ...]` point rings, multi-ring polygons with holes, and flat COCO `[x0, y0, x1, y1, ...]` coordinate arrays.
+- **Netpbm PGM / PBM (`.pgm`, `.pbm`)**: `P1` (ASCII bitmap), `P4` (packed binary bitmap), `P2` (ASCII graymap), and `P5` (8-bit and 16-bit big-endian binary graymap), including `#` header comments.
 
----
+Ground-truth and prediction masks do not need to share the same file format (for example, PGM ground truth evaluated directly against compact COCO RLE or polygon predictions).
 
-## Quick Start
+## CLI Usage
 
-### CLI Usage
+### Evaluate a Single Mask Pair
 
 ```bash
-python segment.py path/to/medical_image.png
+mask-iou-bench evaluate \
+  --gt gt/case_042.pgm \
+  --pred pred/case_042.json \
+  --class-names 0=background,1=organ,2=lesion \
+  --boundary-tolerance 1
 ```
 
-Output:
+Sample output:
 
-```
-Segmentation complete:
-  Preprocessed shape: [256, 256]
-  Edge pixels: 1247
-  Foreground pixels: 34521
-  Foreground ratio: 0.527
+```text
+Sample: case_042 (256x256, 65536 evaluated pixels)
+  Pixel Accuracy     : 0.9642
+  Mean Pixel Accuracy: 0.8915
+  Macro IoU          : 0.8147
+  Freq-Weighted IoU  : 0.9348
+  Macro Dice (F1)    : 0.8911
+  Macro Precision    : 0.9034
+  Macro Recall       : 0.8915
+  Macro Boundary F1  : 0.8420
+
+Per-Class Metrics:
+ID  Class       Support   Pred     IoU    Dice    Prec  Recall     BF1
+--  ----------  -------  -----  ------  ------  ------  ------  ------
+ 0  background    54120  54890  0.9621  0.9807  0.9742  0.9873  0.9105
+ 1  organ          9216   8640  0.8312  0.9078  0.9384  0.8791  0.8614
+ 2  lesion         2200   2006  0.6508  0.7885  0.7976  0.7796  0.7541
+
+Confusion Matrix (rows = GT, cols = Pred):
+GT\Pred      0     1     2
+-------  -----  ----  ----
+0        53433   492   195
+1          903  8102   211
+2          554    46  1600
 ```
 
-### Python API
+### Evaluate a Dataset Directory with Worst-Case Ranking
+
+```bash
+mask-iou-bench evaluate \
+  --gt-dir data/val_gt \
+  --pred-dir runs/unet_v3_pred \
+  --exclude-background \
+  --rank-by macro_dice \
+  --worst-k 5 \
+  --fail-below-iou 0.75
+```
+
+You can also evaluate a dataset from a JSON manifest (`--manifest dataset.json`) mapping sample IDs to relative `gt` and `pred` paths and optional `class_names`.
+
+### Inspect Masks
+
+```bash
+mask-iou-bench inspect gt/case_042.pgm pred/case_042.json --format json
+```
+
+### Convert Between Mask Formats
+
+```bash
+mask-iou-bench convert annotations/case_042.json masks/case_042.pgm --to-format pgm
+mask-iou-bench convert masks/case_042.pgm masks/case_042_rle.json --to-format rle-compact
+```
+
+## Subcommand and Flag Reference
+
+| Command | Flag / Argument | Description |
+| :--- | :--- | :--- |
+| `evaluate` (`eval`) | `--gt PATH --pred PATH` | Evaluate a single ground-truth / prediction pair |
+| `evaluate` (`eval`) | `--gt-dir DIR --pred-dir DIR` | Match and evaluate all masks sharing stems across two directories |
+| `evaluate` (`eval`) | `--manifest PATH` | Evaluate pairs defined in a JSON manifest file |
+| `evaluate` (`eval`) | `--allow-missing` | Skip unmatched ground-truth stems in directory mode |
+| `evaluate` (`eval`) | `--gt-format FMT`, `--pred-format FMT` | Override auto-detection (`grid`, `rle`, `rle-compact`, `polygon`, `pgm`, `pbm`) |
+| `evaluate` (`eval`) | `--ignore-class ID` | Skip void ground-truth pixels with label `ID` (repeatable) |
+| `evaluate` (`eval`) | `--exclude-background` | Exclude class `0` from macro averages while retaining its confusion counts |
+| `evaluate` (`eval`) | `--boundary-tolerance N` | Euclidean pixel radius for Boundary F1 contour matching (default: `1`) |
+| `evaluate` (`eval`) | `--connectivity {4,8}` | Morphological neighbor connectivity for contour extraction (default: `4`) |
+| `evaluate` (`eval`) | `--class-names SPEC` | Map class IDs via `0=bg,1=lesion` or path to a JSON file |
+| `evaluate` (`eval`) | `--rank-by METRIC` | Rank worst samples by `macro_iou`, `macro_dice`, `macro_boundary_f1`, or `pixel_accuracy` |
+| `evaluate` (`eval`) | `--worst-k N` | Number of worst-case samples to report in batch mode (default: `10`) |
+| `evaluate` (`eval`) | `--format {text,json,csv}` | Output report format (default: `text`) |
+| `evaluate` (`eval`) | `--output PATH` | Write formatted report to disk instead of stdout |
+| `evaluate` (`eval`) | `--fail-below-iou X`, `--fail-below-dice X` | CI quality gates; exit with code `3` if macro score falls below threshold |
+| `inspect` | `PATHS... [--format {text,json}]` | Report dimensions, format, class pixel counts, coverage, bounding boxes, and boundary length |
+| `convert` | `INPUT OUTPUT [--to-format FMT]` | Convert masks across `grid`, `rle`, `rle-compact`, `pgm`, `pgm-ascii`, `pbm`, `pbm-ascii` |
+
+### Exit Codes
+
+- `0`: Completed successfully (and passed all configured threshold gates).
+- `1`: Input, format, shape mismatch, or I/O error.
+- `2`: Invalid CLI arguments.
+- `3`: Quality gate failure (`--fail-below-iou` or `--fail-below-dice`).
+
+## Python API
 
 ```python
-import numpy as np
-from segment import segment_image
+from mask_iou_bench import evaluate_pair, load_mask
 
-# Load and segment an image
-image = np.random.rand(512, 512) * 255
-result = segment_image(image)
+gt = load_mask("gt/case_042.pgm")
+pred = load_mask("pred/case_042.json")
 
-print(f"Foreground ratio: {result['foreground_ratio']:.3f}")
-print(f"Edge pixels: {result['edge_pixels']}")
+report = evaluate_pair(gt, pred, exclude_from_macro=[0], boundary_tolerance=1)
+print(f"mIoU={report.macro_iou:.4f} mDice={report.macro_dice:.4f} BF1={report.macro_boundary_f1:.4f}")
 ```
 
-### Individual Pipeline Steps
-
-```python
-import numpy as np
-from src.inference import (
-    preprocess_image,
-    edge_detection,
-    threshold,
-    generate_mask,
-    segment_image
-)
-
-image = np.random.rand(256, 256) * 255
-
-# Step-by-step pipeline
-preprocessed = preprocess_image(image, target_size=(256, 256))
-edges = edge_detection(preprocessed, method="sobel")
-binary = threshold(preprocessed, method="otsu")
-mask = generate_mask(image, method="otsu")
-```
-
----
-
-## API Reference
-
-### `segment_image(image_array)`
-
-Full segmentation pipeline returning comprehensive metrics.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `image_array` | `np.ndarray` | Input image (grayscale or RGB) |
-
-**Returns:**
-
-```python
-{
-    "preprocessed_shape": [int, int],  # Resized dimensions
-    "edge_pixels": int,                # Detected edge pixel count
-    "foreground_pixels": int,          # Foreground pixel count
-    "total_pixels": int,               # Total pixel count
-    "foreground_ratio": float          # Foreground percentage (0-1)
-}
-```
-
-### `preprocess_image(image_array, target_size=(256, 256))`
-
-Standardizes input images for the segmentation pipeline.
-
-### `edge_detection(image, method="sobel")`
-
-| Parameter | Type | Options | Description |
-|---|---|---|---|
-| `image` | `np.ndarray` | -- | 2D grayscale image |
-| `method` | `str` | `"sobel"`, `"prewitt"` | Edge detection kernel |
-
-### `threshold(image, method="otsu")`
-
-| Parameter | Type | Options | Description |
-|---|---|---|---|
-| `image` | `np.ndarray` | -- | Preprocessed image |
-| `method` | `str` | `"otsu"`, `"adaptive"` | Thresholding method |
-
-### `generate_mask(image, method="otsu")`
-
-Generates a binary segmentation mask combining edge detection, thresholding, and morphological refinement.
-
----
-
-## Image Processing Pipeline
-
-```
-Input Image
-    │
-    ├── Grayscale Conversion (RGB → L)
-    │
-    ├── Resize (nearest-neighbor interpolation)
-    │
-    ├── Normalize (0.0 - 1.0)
-    │
-    ├── Edge Detection (Sobel/Prewitt convolution)
-    │
-    ├── Binary Thresholding (Otsu/Adaptive)
-    │
-    ├── Morphological Erosion (remove noise)
-    │
-    └── Morphological Dilation (fill gaps)
-            │
-            └── Final Segmentation Mask
-```
-
----
-
-## MLflow Integration
+## Development and Testing
 
 ```bash
-export MLFLOW_TRACKING_URI=http://localhost:5000
-mlflow ui
-cp .env.example .env
+ruff format --check src tests
+ruff check src tests
+pytest -q
 ```
-
----
-
-## Project Structure
-
-```
-medimage-seg/
-├── src/
-│   ├── __init__.py
-│   ├── inference.py              # Core segmentation pipeline (140 lines)
-│   ├── data_loader.py            # Dataset utilities
-│   ├── train.py                  # Training script
-│   └── main.py                   # Main entry point
-├── segment.py                    # CLI entry point
-├── tests/                        # Test suite
-├── notebooks/                    # Jupyter notebooks
-├── requirements.txt
-├── pyproject.toml
-├── Dockerfile
-├── mlflow.yaml
-└── README.md
-```
-
----
-
-## Testing
-
-```bash
-pytest tests/ -v
-```
-
----
-
-## Contributing
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
----
 
 ## License
 
-Commercial License. See [LICENSE](LICENSE) for details.
-
----
-
-<p align="center"><i>MedImage Seg -- Enterprise ML Model v1.0.0</i></p>
+MIT License. See [LICENSE](LICENSE) for details.

@@ -1,20 +1,57 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
 [project]
-name = "medimage-seg"
+name = "mask-iou-bench"
 version = "0.1.0"
-description = "MedImage-Seg"
+description = "Zero-dependency segmentation mask evaluator computing IoU, Dice, pixel precision/recall, boundary F1, and per-class confusion matrices for RLE, polygon, and PGM masks"
 readme = "README.md"
-requires-python = ">=3.11"
-dependencies = [
-    "torch>=2.0.0",
-    "transformers>=4.40.0",
-    "datasets>=2.19.0",
-    "scikit-learn>=1.4.0",
-    "pandas>=2.0.0",
-    "jupyterlab>=4.0.0"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [
+    {name = "Aman Hammad", email = "amanhammadk@gmail.com"},
 ]
+keywords = ["computer-vision", "segmentation", "iou", "dice", "evaluation", "rle", "pgm", "cli"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Image Processing",
+]
+dependencies = []
 
 [project.optional-dependencies]
 dev = [
-    "pytest>=8.0.0",
-    "ruff>=0.4.0",
+    "pytest>=8.0",
+    "ruff>=0.6.0",
 ]
+
+[project.scripts]
+mask-iou-bench = "mask_iou_bench.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/amanhammadK/mask-iou-bench"
+Repository = "https://github.com/amanhammadK/mask-iou-bench"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "UP", "B", "SIM", "W"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

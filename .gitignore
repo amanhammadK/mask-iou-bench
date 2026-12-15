@@ -1,8 +1,30 @@
-﻿node_modules/
-.next/
-.env
-.env.local
+# Python bytecode and caches
 __pycache__/
-*.pyc
-dist/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Packaging and build outputs
 build/
+dist/
+*.egg-info/
+.eggs/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Coverage and logs
+htmlcov/
+.coverage
+coverage.xml
+*.log
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
